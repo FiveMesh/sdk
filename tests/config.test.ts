@@ -219,6 +219,11 @@ test("compares release versions", () => {
   assert.equal(compareVersions("0.1.10", "0.1.9"), 1);
   assert.equal(compareVersions("0.1.6", "0.2.0"), -1);
   assert.equal(compareVersions("latest", "0.1.6"), null);
+  assert.equal(compareVersions("0.2.0", "0.2.0-rc.1"), 1);
+  assert.equal(compareVersions("0.2.0-rc.1", "0.2.0"), -1);
+  assert.equal(compareVersions("0.2.0-rc.10", "0.2.0-rc.2"), 1);
+  assert.equal(compareVersions("0.2.0-rc.1", "0.1.6"), 1);
+  assert.equal(compareVersions("v0.2.0+build.5", "0.2.0"), 0);
 });
 
 test("reports an available update and tolerates failures", async () => {
@@ -230,6 +235,7 @@ test("reports an available update and tolerates failures", async () => {
   });
   assert.equal((await checkForUpdate("0.2.0", async () => latest)).status, "up-to-date");
   assert.equal((await checkForUpdate("0.3.0-dev", async () => latest)).status, "up-to-date");
+  assert.equal((await checkForUpdate("0.2.0-rc.1", async () => latest)).status, "update-available");
   assert.equal((await checkForUpdate("", async () => latest)).status, "unknown");
   const failed = await checkForUpdate("0.1.6", async () => {
     throw new Error("offline");

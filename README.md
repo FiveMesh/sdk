@@ -248,6 +248,13 @@ the recent segment first. Consumers can fetch its signed continuation to
 fill the current page when `hybrid.historical` is `"pending"`. See
 [the query contract](PHASE3-QUERY-CONTRACT.md).
 
+Cloud Logs is included with Starter, Growth and Pro. Each plan has a monthly
+Log Events allowance; events accepted by FiveMesh Cloud beyond it are billed as
+overage. In `hybrid` mode every event is also sent to Cloud and counts toward
+that allowance. Events kept only in `local` mode, Memory or SQLite never reach
+FiveMesh and are not counted. Cloud searches respect your plan's retention
+(7, 30 or 90 days) and span at most seven days per request.
+
 ### Run locally
 
 Save this as `fivemesh-sdk/config.json`. Enable additional integrations as needed.
@@ -281,14 +288,15 @@ separately. Resource and server restarts clear the Memory store. The byte limit
 counts serialized event payloads. Heap usage also includes objects, indexes,
 runtime overhead and query work, so it can exceed the serialized byte limit.
 
-### Experimental SQLite pilot
+### Optional SQLite persistence
 
-The local `fivemesh-logs-storage` resource can persist new Logs events alongside
-the memory store in `local` or `hybrid` mode. Set
+The separate `fivemesh-logs-storage` resource persists new Logs events on the
+server's disk alongside the memory store in `local` or `hybrid` mode. Install
+the storage release that matches this SDK version, then set
 `logs.persistence.enabled` to `true` in the same `config.json` to opt in.
-The persistence resource, isolation requirements, configuration limits and
-versioned SDK export contract are documented in the local
-`fivemesh-logs-storage/README.md`. Grant `fivemesh.logs.query` to server
+The storage resource's README covers installation, the required
+`add_unsafe_worker_permission` grant, every `logs.persistence` limit and the
+versioned SDK export contract. Grant `fivemesh.logs.query` to server
 resources that need SQLite history, for example
 `add_ace resource.fivemesh-logs fivemesh.logs.query allow`. The Viewer uses
 `queryLogs` with `source = "local"` for both stores. Cloud remains a

@@ -15,18 +15,47 @@ export type VersionCheckResult =
   | { status: "up-to-date"; current: string }
   | { status: "unknown"; reason: string };
 
-/** Compares dotted numeric versions; a leading "v" and suffixes are ignored. */
+/**
+ * Compares semantic versions with SemVer precedence: a leading "v" and build
+ * metadata are ignored, and a prerelease ranks below its release, so
+ * 0.2.0-rc.1 users are told about 0.2.0.
+ */
 export function compareVersions(left: string, right: string): number | null {
   const parse = (value: string) => {
-    const match = value.trim().match(/^v?(\d+)\.(\d+)\.(\d+)/i);
-    return match ? match.slice(1, 4).map(Number) : null;
+    const match = value
+      .trim()
+      .match(/^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/i);
+    if (!match) return null;
+    return {
+      core: match.slice(1, 4).map(Number),
+      prerelease: match[4] ? match[4].split(".") : [],
+    };
   };
   const a = parse(left);
   const b = parse(right);
   if (!a || !b) return null;
   for (let index = 0; index < 3; index += 1) {
-    const difference = a[index]! - b[index]!;
+    const difference = a.core[index]! - b.core[index]!;
     if (difference !== 0) return Math.sign(difference);
+  }
+  if (!a.prerelease.length || !b.prerelease.length) {
+    return Math.sign(b.prerelease.length - a.prerelease.length);
+  }
+  for (let index = 0; index < Math.max(a.prerelease.length, b.prerelease.length); index += 1) {
+    const x = a.prerelease[index];
+    const y = b.prerelease[index];
+    if (x === undefined) return -1;
+    if (y === undefined) return 1;
+    const xNumeric = /^\d+$/.test(x);
+    const yNumeric = /^\d+$/.test(y);
+    if (xNumeric && yNumeric) {
+      const difference = Number(x) - Number(y);
+      if (difference !== 0) return Math.sign(difference);
+    } else if (xNumeric !== yNumeric) {
+      return xNumeric ? -1 : 1;
+    } else if (x !== y) {
+      return x < y ? -1 : 1;
+    }
   }
   return 0;
 }

@@ -4114,15 +4114,38 @@ var LATEST_RELEASE_URL = "https://api.github.com/repos/FiveMesh/sdk/releases/lat
 var REQUEST_TIMEOUT_MS2 = 1e4;
 function compareVersions(left, right) {
   const parse = (value) => {
-    const match = value.trim().match(/^v?(\d+)\.(\d+)\.(\d+)/i);
-    return match ? match.slice(1, 4).map(Number) : null;
+    const match = value.trim().match(/^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/i);
+    if (!match) return null;
+    return {
+      core: match.slice(1, 4).map(Number),
+      prerelease: match[4] ? match[4].split(".") : []
+    };
   };
   const a = parse(left);
   const b = parse(right);
   if (!a || !b) return null;
   for (let index = 0; index < 3; index += 1) {
-    const difference = a[index] - b[index];
+    const difference = a.core[index] - b.core[index];
     if (difference !== 0) return Math.sign(difference);
+  }
+  if (!a.prerelease.length || !b.prerelease.length) {
+    return Math.sign(b.prerelease.length - a.prerelease.length);
+  }
+  for (let index = 0; index < Math.max(a.prerelease.length, b.prerelease.length); index += 1) {
+    const x = a.prerelease[index];
+    const y = b.prerelease[index];
+    if (x === void 0) return -1;
+    if (y === void 0) return 1;
+    const xNumeric = /^\d+$/.test(x);
+    const yNumeric = /^\d+$/.test(y);
+    if (xNumeric && yNumeric) {
+      const difference = Number(x) - Number(y);
+      if (difference !== 0) return Math.sign(difference);
+    } else if (xNumeric !== yNumeric) {
+      return xNumeric ? -1 : 1;
+    } else if (x !== y) {
+      return x < y ? -1 : 1;
+    }
   }
   return 0;
 }
