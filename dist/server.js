@@ -376,9 +376,16 @@ function getCloudWriteValidationEnabled() {
   var _a;
   return ((_a = file().logs) == null ? void 0 : _a.cloudWriteValidation) === true;
 }
+function defaultRetentionMinutes(mode) {
+  return mode === "hybrid" ? getHybridRecentMinutes() : 1440;
+}
 function getLogsPersistenceConfig() {
   var _a;
-  return ((_a = file().logs) == null ? void 0 : _a.persistence) ?? {};
+  const config = ((_a = file().logs) == null ? void 0 : _a.persistence) ?? {};
+  return {
+    ...config,
+    retentionMinutes: config.retentionMinutes ?? defaultRetentionMinutes(getLogsMode())
+  };
 }
 function getLocalLogsServerId() {
   var _a;

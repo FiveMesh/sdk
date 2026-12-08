@@ -209,8 +209,20 @@ export function getCloudWriteValidationEnabled(): boolean {
   return file().logs?.cloudWriteValidation === true;
 }
 
+/**
+ * SQLite keeps a short recent window in Hybrid, where Cloud serves older
+ * history, and a full day in Local, where SQLite is the only history.
+ */
+export function defaultRetentionMinutes(mode: LogsMode): number {
+  return mode === "hybrid" ? getHybridRecentMinutes() : 1_440;
+}
+
 export function getLogsPersistenceConfig() {
-  return file().logs?.persistence ?? {};
+  const config = file().logs?.persistence ?? {};
+  return {
+    ...config,
+    retentionMinutes: config.retentionMinutes ?? defaultRetentionMinutes(getLogsMode()),
+  };
 }
 
 export function getLocalLogsServerId(): string | null {

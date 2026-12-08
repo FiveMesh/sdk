@@ -14,6 +14,7 @@ import {
   getLogsServerId,
   getLogsMode,
   getLocalLogsSettings,
+  getLogsPersistenceConfig,
   getVersionCheckEnabled,
   LEGACY_CONVARS,
 } from "../src/server/config.ts";
@@ -136,6 +137,21 @@ test("validates Logs modes, offline compatibility and local safety ceilings", ()
     assert.equal(getLocalLogsSettings().defaultQueryMinutes, 2);
     assert.equal(getLocalLogsSettings().maxEvents, 25_000);
     assert.equal(getVersionCheckEnabled(), false);
+  });
+});
+
+test("SQLite retention defaults to 1 hour in Hybrid and 24 hours in Local", () => {
+  withConfig({}, { logs: { mode: "hybrid", persistence: { enabled: true } } }, () => {
+    assert.equal(getLogsPersistenceConfig().retentionMinutes, 60);
+  });
+  withConfig({}, { logs: { mode: "hybrid", hybridRecentMinutes: 90 } }, () => {
+    assert.equal(getLogsPersistenceConfig().retentionMinutes, 90);
+  });
+  withConfig({}, { logs: { mode: "local", persistence: { enabled: true } } }, () => {
+    assert.equal(getLogsPersistenceConfig().retentionMinutes, 1_440);
+  });
+  withConfig({}, { logs: { mode: "local", persistence: { retentionMinutes: 10_080 } } }, () => {
+    assert.equal(getLogsPersistenceConfig().retentionMinutes, 10_080);
   });
 });
 

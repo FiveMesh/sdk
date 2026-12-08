@@ -294,6 +294,10 @@ The separate `fivemesh-logs-storage` resource persists new Logs events on the
 server's disk alongside the memory store in `local` or `hybrid` mode. Install
 the storage release that matches this SDK version, then set
 `logs.persistence.enabled` to `true` in the same `config.json` to opt in.
+SQLite keeps 24 hours of events in `local` mode and 1 hour in `hybrid` mode
+(the `logs.hybridRecentMinutes` window), where Cloud serves older history.
+Set `logs.persistence.retentionMinutes` (up to 10,080, 7 days) to change it.
+Longer retention uses more disk and CPU on busy servers.
 The storage resource's README covers installation, the required
 `add_unsafe_worker_permission` grant, every `logs.persistence` limit and the
 versioned SDK export contract. Grant `fivemesh.logs.query` to server
