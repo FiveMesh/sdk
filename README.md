@@ -32,8 +32,14 @@ Configuration lives in two places:
 - **`server.cfg`** holds credential convars and server-level directives. API
   keys never go in a file inside the resource.
 - **`config.json`** in the resource folder holds ordinary SDK settings. Copy
-  `config.example.json` to `config.json` and edit it. Release archives never
-  ship `config.json`, so updating the resource keeps your settings.
+  `config.example.json` to `config.json` and edit it. The example lists every
+  common setting and turns on all four Logs integrations. Release archives
+  never ship `config.json`, so updating the resource keeps your settings.
+
+Upgrading from 0.1.x with `FIVEMESH_LOGS_*` convars: a setting in
+`config.json` wins over its convar, and the `logs.integrations` block replaces
+every automatic logging switch. Move your values into `config.json` before you
+copy the example, or your convar settings stop applying.
 
 In `server.cfg`:
 

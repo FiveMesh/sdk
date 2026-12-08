@@ -1,5 +1,22 @@
 {
+  "debug": false,
+  "versionCheck": true,
+  "offline": false,
   "logs": {
-    "mode": "cloud"
+    "mode": "cloud",
+    "environment": "production",
+    "batchSize": 50,
+    "flushIntervalMs": 5000,
+    "excludedIdentifiers": [],
+    "integrations": {
+      "fivem": true,
+      "baseevents": true,
+      "txadmin": true,
+      "ox_inventory": true
+    },
+    "hybridRecentMinutes": 60,
+    "persistence": {
+      "enabled": false
+    }
   }
 }
