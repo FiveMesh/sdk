@@ -54,6 +54,8 @@ test("Hybrid freezes its split and authorizes each bounded Cloud segment", async
     GetConvar: (name: string, fallback: string) => name === "FIVEMESH_LOGS_QUERY_API_KEY" ? credential : fallback,
     GetInvokingResource: () => caller,
     GetCurrentResourceName: () => "sdk",
+    setTick: (handler: () => void) => setImmediate(handler),
+    clearTick: (tick: ReturnType<typeof setImmediate>) => clearImmediate(tick),
     GetResourceState: () => "missing",
     IsPrincipalAceAllowed: () => true,
     on: (name: string, handler: (resource: string) => void) => {
