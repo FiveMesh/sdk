@@ -9,10 +9,10 @@
     "flushIntervalMs": 5000,
     "excludedIdentifiers": [],
     "integrations": {
-      "fivem": true,
-      "baseevents": true,
-      "txadmin": true,
-      "ox_inventory": true
+      "fivem": false,
+      "baseevents": false,
+      "txadmin": false,
+      "ox_inventory": false
     },
     "hybridRecentMinutes": 60
   }

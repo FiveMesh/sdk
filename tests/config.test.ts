@@ -41,7 +41,7 @@ function withConfig(
   }
 }
 
-test("the shipped example config is valid, complete and turns on every integration", () => {
+test("the shipped example config is valid and spells out the defaults", () => {
   const example = parseConfigFile(readFileSync("config.example.json", "utf8"));
   assert.equal(example.logs?.mode, "cloud");
   withConfig({}, example, () => {
@@ -52,13 +52,13 @@ test("the shipped example config is valid, complete and turns on every integrati
     assert.equal(getVersionCheckEnabled(), true);
     assert.deepEqual([...getExcludedPlayerIdentifiers()], []);
     assert.deepEqual(getLogsIntegrations(), {
-      fivem: true, baseevents: true, txadmin: true, ox_inventory: true,
+      fivem: false, baseevents: false, txadmin: false, ox_inventory: false,
     });
   });
   // A full file replaces the legacy switches, which is why upgrades must
   // move their ConVars into it.
-  withConfig({ FIVEMESH_LOGS_TXADMIN: "false", FIVEMESH_LOGS_ENVIRONMENT: "staging" }, example, () => {
-    assert.equal(getLogsIntegrations().txadmin, true);
+  withConfig({ FIVEMESH_LOGS_TXADMIN: "true", FIVEMESH_LOGS_ENVIRONMENT: "staging" }, example, () => {
+    assert.equal(getLogsIntegrations().txadmin, false);
     assert.equal(getLogsEnvironment(), "production");
   });
 });

@@ -33,7 +33,8 @@ Configuration lives in two places:
   keys never go in a file inside the resource.
 - **`config.json`** in the resource folder holds ordinary SDK settings. Copy
   `config.example.json` to `config.json` and edit it. The example lists every
-  common setting and turns on all four Logs integrations. Release archives
+  common setting at its default value, with all four Logs integrations off.
+  Turn on the ones you want under `logs.integrations`. Release archives
   never ship `config.json`, so updating the resource keeps your settings.
 
 Upgrading from 0.1.x with `FIVEMESH_LOGS_*` convars: a setting in
