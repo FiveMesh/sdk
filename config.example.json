@@ -14,9 +14,6 @@
       "txadmin": true,
       "ox_inventory": true
     },
-    "hybridRecentMinutes": 60,
-    "persistence": {
-      "enabled": false
-    }
+    "hybridRecentMinutes": 60
   }
 }

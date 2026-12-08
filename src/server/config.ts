@@ -108,6 +108,21 @@ export function describeConfigSources(): ConfigNotice[] {
         : `ConVar ${convar} is deprecated and will be removed in a future version. Move it to ${CONFIG_FILE_NAME} as ${setting}.`,
     });
   }
+  const mode = config?.logs?.mode;
+  if (config?.logs?.persistence?.enabled !== undefined) {
+    notices.push({
+      level: "warn",
+      message: `${CONFIG_FILE_NAME}: logs.persistence.enabled is no longer used and can be removed. ` +
+        "SQLite storage is always on in local and hybrid mode.",
+    });
+  }
+  if (mode === "local" || mode === "hybrid") {
+    notices.push({
+      level: "info",
+      message: `Logs ${mode} mode stores events in SQLite through the fivemesh-logs-storage resource. ` +
+        "Start it before fivemesh-sdk with `ensure fivemesh-logs-storage`.",
+    });
+  }
   return notices;
 }
 

@@ -13,6 +13,7 @@ test("offline startup, native FiveM logs and explicit Local writes are independe
   Object.assign(globalThis, {
     GetCurrentResourceName: () => "fivemesh-sdk",
     GetInvokingResource: () => "test",
+    IsPrincipalAceAllowed: () => false,
     LoadResourceFile: () => JSON.stringify({
       offline: true,
       versionCheck: true,

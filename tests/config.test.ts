@@ -166,6 +166,17 @@ test("SQLite retention defaults to 1 hour in Hybrid and 24 hours in Local", () =
   });
 });
 
+test("local and hybrid announce the storage resource and retire persistence.enabled", () => {
+  withConfig({}, { logs: { mode: "local", persistence: { enabled: true } } }, () => {
+    const messages = describeConfigSources().map((notice) => notice.message);
+    assert.ok(messages.some((m) => /logs\.persistence\.enabled is no longer used/.test(m)));
+    assert.ok(messages.some((m) => /local mode stores events in SQLite.*ensure fivemesh-logs-storage/.test(m)));
+  });
+  withConfig({}, { logs: { mode: "cloud" } }, () => {
+    assert.equal(describeConfigSources().length, 1);
+  });
+});
+
 test("without config.json, legacy ConVars behave exactly as before", () => {
   withConfig(
     {

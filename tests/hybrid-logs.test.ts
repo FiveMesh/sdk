@@ -31,7 +31,7 @@ test("hybrid writes remain independent and Cloud preserves batches, IDs and ackn
     },
   });
   setConfigFileForTesting({ logs: {
-    mode: "hybrid", local: { maxEvents: 1 }, persistence: { enabled: true, flushIntervalMs: 25 },
+    mode: "hybrid", local: { maxEvents: 1 }, persistence: { flushIntervalMs: 25 },
   } });
   startLogsFeature();
   startLogsPersistence();

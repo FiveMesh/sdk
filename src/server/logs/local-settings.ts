@@ -1,7 +1,7 @@
 export const LOCAL_LOGS_SETTINGS = {
   maxEvents: { default: 25_000, min: 1, max: 50_000 },
   maxSerializedBytes: { default: 32 * 1_024 ** 2, min: 16_384, max: 64 * 1_024 ** 2 },
-  maxAgeMinutes: { default: 360, min: 1, max: 10_080 },
+  maxAgeMinutes: { default: 60, min: 1, max: 10_080 },
   defaultQueryMinutes: { default: 5, min: 1, max: 10_080 },
   maxPageSize: { default: 100, min: 1, max: 100 },
   maxReaders: { default: 5, min: 1, max: 5 },

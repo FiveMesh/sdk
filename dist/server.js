@@ -4,7 +4,7 @@
 var LOCAL_LOGS_SETTINGS = {
   maxEvents: { default: 25e3, min: 1, max: 5e4 },
   maxSerializedBytes: { default: 32 * 1024 ** 2, min: 16384, max: 64 * 1024 ** 2 },
-  maxAgeMinutes: { default: 360, min: 1, max: 10080 },
+  maxAgeMinutes: { default: 60, min: 1, max: 10080 },
   defaultQueryMinutes: { default: 5, min: 1, max: 10080 },
   maxPageSize: { default: 100, min: 1, max: 100 },
   maxReaders: { default: 5, min: 1, max: 5 },
@@ -278,6 +278,7 @@ var LEGACY_CONVARS = [
   { convar: "FIVEMESH_LOGS_TXADMIN", setting: "logs.integrations.txadmin" }
 ];
 function describeConfigSources() {
+  var _a, _b, _c;
   const config = loadConfigFile();
   const notices = [
     {
@@ -291,6 +292,19 @@ function describeConfigSources() {
     notices.push({
       level: "warn",
       message: overridden ? `ConVar ${convar} is ignored because ${CONFIG_FILE_NAME} sets ${settingOwner(setting)}. Remove it from server.cfg.` : `ConVar ${convar} is deprecated and will be removed in a future version. Move it to ${CONFIG_FILE_NAME} as ${setting}.`
+    });
+  }
+  const mode = (_a = config == null ? void 0 : config.logs) == null ? void 0 : _a.mode;
+  if (((_c = (_b = config == null ? void 0 : config.logs) == null ? void 0 : _b.persistence) == null ? void 0 : _c.enabled) !== void 0) {
+    notices.push({
+      level: "warn",
+      message: `${CONFIG_FILE_NAME}: logs.persistence.enabled is no longer used and can be removed. SQLite storage is always on in local and hybrid mode.`
+    });
+  }
+  if (mode === "local" || mode === "hybrid") {
+    notices.push({
+      level: "info",
+      message: `Logs ${mode} mode stores events in SQLite through the fivemesh-logs-storage resource. Start it before fivemesh-sdk with \`ensure fivemesh-logs-storage\`.`
     });
   }
   return notices;
@@ -2968,12 +2982,22 @@ var LogsPersistence = class {
   }
 };
 var persistence;
+var STORAGE_WARNING_DELAY_MS = 1e4;
+function warnIfStorageMissing(mode) {
+  const status = persistence == null ? void 0 : persistence.status();
+  if (!status || status.state === "ready") return;
+  const reason = status.reason ?? "unknown";
+  console.warn(reason === "RESOURCE_NOT_STARTED" ? `[FiveMesh SDK] Logs ${mode} mode needs the fivemesh-logs-storage resource, which is not started. Events are only kept in a short memory buffer until it runs. Add \`ensure fivemesh-logs-storage\` and \`add_unsafe_worker_permission fivemesh-logs-storage\` to server.cfg.` : `[FiveMesh SDK] SQLite Logs storage is ${status.state} (${reason}). Events are only kept in a short memory buffer until it recovers. Run fm_logs_sdk_diagnostics for details.`);
+}
 function startLogsPersistence() {
-  const config = getLogsPersistenceConfig();
+  var _a;
   const mode = getLogsMode();
-  if (!config.enabled || mode !== "local" && mode !== "hybrid") return;
+  if (mode !== "local" && mode !== "hybrid") return;
+  const { enabled: _ignored, ...config } = getLogsPersistenceConfig();
   persistence = new LogsPersistence(config);
   persistence.start();
+  const warning = setTimeout(() => warnIfStorageMissing(mode), STORAGE_WARNING_DELAY_MS);
+  (_a = warning.unref) == null ? void 0 : _a.call(warning);
   on("onResourceStart", (name) => {
     if (name === persistenceBoundary.resource) persistence == null ? void 0 : persistence.resourceChanged("starting");
   });

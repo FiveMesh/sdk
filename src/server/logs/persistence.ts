@@ -378,13 +378,29 @@ export class LogsPersistence {
 }
 
 let persistence: LogsPersistence | undefined;
+const STORAGE_WARNING_DELAY_MS = 10_000;
+
+function warnIfStorageMissing(mode: string) {
+  const status = persistence?.status();
+  if (!status || status.state === "ready") return;
+  const reason = status.reason ?? "unknown";
+  console.warn(reason === "RESOURCE_NOT_STARTED"
+    ? `[FiveMesh SDK] Logs ${mode} mode needs the fivemesh-logs-storage resource, which is not started. ` +
+      "Events are only kept in a short memory buffer until it runs. Add `ensure fivemesh-logs-storage` " +
+      "and `add_unsafe_worker_permission fivemesh-logs-storage` to server.cfg."
+    : `[FiveMesh SDK] SQLite Logs storage is ${status.state} (${reason}). ` +
+      "Events are only kept in a short memory buffer until it recovers. Run fm_logs_sdk_diagnostics for details.");
+}
 
 export function startLogsPersistence(): void {
-  const config = getLogsPersistenceConfig();
   const mode = getLogsMode();
-  if (!config.enabled || (mode !== "local" && mode !== "hybrid")) return;
+  if (mode !== "local" && mode !== "hybrid") return;
+  // SQLite is the Local and Hybrid history; memory only buffers recent events.
+  const { enabled: _ignored, ...config } = getLogsPersistenceConfig();
   persistence = new LogsPersistence(config);
   persistence.start();
+  const warning = setTimeout(() => warnIfStorageMissing(mode), STORAGE_WARNING_DELAY_MS);
+  (warning as { unref?: () => void }).unref?.();
   on("onResourceStart", (name: string) => {
     if (name === persistenceBoundary.resource) persistence?.resourceChanged("starting");
   });

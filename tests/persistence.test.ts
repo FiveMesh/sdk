@@ -10,7 +10,7 @@ const event = (eventId: string): LogsEvent => ({
   event_id: eventId, event_type: "test.log", occurred_at: new Date().toISOString(), level: "info", message: "hello",
 });
 
-test("SQLite config is opt-in and follows the SDK config validator", () => {
+test("SQLite config follows the SDK config validator and tolerates the retired switch", () => {
   assert.equal(parseConfigFile('{}').logs?.persistence?.enabled, undefined);
   assert.deepEqual(parseConfigFile('{"logs":{"persistence":{"enabled":true,"maxReaders":4}}}').logs?.persistence,
     { enabled: true, maxReaders: 4 });

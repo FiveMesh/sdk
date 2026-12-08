@@ -76,7 +76,7 @@ test("Hybrid freezes its split and authorizes each bounded Cloud segment", async
     },
   });
   const config = { serverId: "test-server", apiUrl: "http://127.0.0.1:30266", versionCheck: true, logs: {
-    mode: "hybrid" as const, local: { maxPageSize: 5 }, persistence: { enabled: true },
+    mode: "hybrid" as const, local: { maxPageSize: 5, maxAgeMinutes: 120 },
   } };
   setConfigFileForTesting(config);
   startLogsPersistence();

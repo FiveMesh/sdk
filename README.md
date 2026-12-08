@@ -290,27 +290,38 @@ Use `{ "logs": { "mode": "disabled" } }` to disable Logs and its integrations.
 Local storage applies the event count, serialized byte and age limits together.
 It evicts the oldest occurrence first and can reject a late event when the
 store is full. Retention uses occurrence time. Local receipt time is recorded
-separately. Resource and server restarts clear the Memory store. The byte limit
+separately. Resource and server restarts clear the memory buffer; SQLite keeps
+the history. The byte limit
 counts serialized event payloads. Heap usage also includes objects, indexes,
 runtime overhead and query work, so it can exceed the serialized byte limit.
 
-### Optional SQLite persistence
+### SQLite storage (required for `local` and `hybrid`)
 
-The separate `fivemesh-logs-storage` resource persists new Logs events on the
-server's disk alongside the memory store in `local` or `hybrid` mode. Install
-the storage release that matches this SDK version, then set
-`logs.persistence.enabled` to `true` in the same `config.json` to opt in.
+`local` and `hybrid` mode store events in SQLite through the separate
+`fivemesh-logs-storage` resource. Install the storage release that matches
+this SDK version and start it before the SDK:
+
+```cfg
+add_unsafe_worker_permission fivemesh-logs-storage
+ensure fivemesh-logs-storage
+ensure fivemesh-sdk
+```
+
+There is no switch to turn it on: storage is always used in these modes. If
+the resource is missing or down, the SDK warns in the console shortly after
+startup, keeps the newest events in its memory buffer, and the Viewer shows an
+error until storage is back.
+
 SQLite keeps 24 hours of events in `local` mode and 1 hour in `hybrid` mode
 (the `logs.hybridRecentMinutes` window), where Cloud serves older history.
 Set `logs.persistence.retentionMinutes` (up to 10,080, 7 days) to change it.
 Longer retention uses more disk and CPU on busy servers.
-The storage resource's README covers installation, the required
-`add_unsafe_worker_permission` grant, every `logs.persistence` limit and the
+The storage resource's README covers every `logs.persistence` limit and the
 versioned SDK export contract. Grant `fivemesh.logs.query` to server
 resources that need SQLite history, for example
 `add_ace resource.fivemesh-logs fivemesh.logs.query allow`. The Viewer uses
-`queryLogs` with `source = "local"` for both stores. Cloud remains a
-separately selected source.
+`queryLogs` with `source = "local"`. Cloud remains a separately selected
+source.
 
 ### Send a log
 
@@ -594,16 +605,18 @@ The version check sends one unauthenticated request to the public GitHub
 releases API. It sends no server, player, or key data, and a failure never
 affects startup.
 
-### Local storage limits
+### Memory buffer limits
 
-Set these options under `logs.local`. Treat the defaults as initial rollout
+The memory store is a short buffer in front of SQLite: it answers the newest
+events instantly and keeps them while the storage resource restarts. Set these
+options under `logs.local`. Treat the defaults as initial rollout
 values and size them for your server's traffic and available headroom.
 
 | Setting | Default | Accepted range |
 | ------- | ------- | -------------- |
 | `maxEvents` | 25,000 | 1–50,000 |
 | `maxSerializedBytes` | 32 MiB | 16 KiB–64 MiB in bytes |
-| `maxAgeMinutes` | 360 | 1–10,080 |
+| `maxAgeMinutes` | 60 | 1–10,080 |
 | `defaultQueryMinutes` | 5 | 1–10,080, capped at the configured maximum age |
 | `maxPageSize` | 100 | 1–100 |
 | `maxReaders` | 5 | 1–5 |
