@@ -14,6 +14,9 @@ test("offline startup, native FiveM logs and explicit Local writes are independe
     GetCurrentResourceName: () => "fivemesh-sdk",
     GetInvokingResource: () => "test",
     IsPrincipalAceAllowed: () => false,
+    // A slow runner can exceed the 1 ms query slice, so the scan yields a tick.
+    setTick: (handler: () => void) => setImmediate(handler),
+    clearTick: (tick: ReturnType<typeof setImmediate>) => clearImmediate(tick),
     LoadResourceFile: () => JSON.stringify({
       offline: true,
       versionCheck: true,

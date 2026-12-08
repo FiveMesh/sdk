@@ -16,6 +16,8 @@ test("hybrid writes remain independent and Cloud preserves batches, IDs and ackn
     GetInvokingResource: () => "test",
     GetCurrentResourceName: () => "sdk",
     GetResourceState: () => "missing",
+    setTick: (handler: () => void) => setImmediate(handler),
+    clearTick: (tick: ReturnType<typeof setImmediate>) => clearImmediate(tick),
     IsPrincipalAceAllowed: () => true,
     on: (name: string, handler: (...args: any[]) => any) => {
       const callbacks = handlers.get(name) ?? [];
