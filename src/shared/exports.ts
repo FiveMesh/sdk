@@ -12,24 +12,33 @@ function toExportFailure(error: unknown): ExportFailure {
     status?: unknown;
     requestId?: unknown;
     details?: unknown;
-  };
+  } | null | undefined;
   const failure: ExportFailure = {
     success: false,
     error: {
-      code: typeof apiError.code === "string" ? apiError.code : "SDK_EXPORT_FAILED",
+      code: typeof apiError?.code === "string" ? apiError.code : "SDK_EXPORT_FAILED",
       message: getErrorMessage(error),
     },
   };
 
-  if (typeof apiError.requestId === "string") {
+  if (typeof apiError?.requestId === "string") {
     failure.requestId = apiError.requestId;
   }
-  if (apiError.details !== undefined) {
+  if (apiError?.details !== undefined) {
     failure.error!.details = apiError.details;
-  } else if (typeof apiError.status === "number") {
+  } else if (typeof apiError?.status === "number") {
     failure.error!.details = { status: apiError.status };
   }
 
+  return failure;
+}
+
+function reportExportFailure(name: string, error: unknown): ExportFailure {
+  const failure = toExportFailure(error);
+  const request = failure.requestId ? ` requestId=${failure.requestId}` : "";
+  console.error(
+    `[FiveMesh SDK] Export "${name}" failed: ${failure.error?.message} (code=${failure.error?.code}${request})`,
+  );
   return failure;
 }
 
@@ -41,20 +50,20 @@ export function wrapExport<TArgs extends unknown[], TResult>(
     try {
       return await handler(...args);
     } catch (error) {
-      const failure = toExportFailure(error);
-      const context = [
-        `code=${failure.error?.code}`,
-        failure.requestId ? `requestId=${failure.requestId}` : null,
-        failure.error?.details !== undefined
-          ? `details=${JSON.stringify(failure.error.details)}`
-          : null,
-      ]
-        .filter(Boolean)
-        .join(" ");
-      console.error(
-        `[FiveMesh SDK] Export "${name}" failed: ${failure.error?.message} (${context})`,
-      );
-      return failure;
+      return reportExportFailure(name, error);
+    }
+  };
+}
+
+export function wrapSyncExport<TArgs extends unknown[], TResult>(
+  name: string,
+  handler: (...args: TArgs) => TResult,
+) {
+  return (...args: TArgs): TResult | ExportFailure => {
+    try {
+      return handler(...args);
+    } catch (error) {
+      return reportExportFailure(name, error);
     }
   };
 }

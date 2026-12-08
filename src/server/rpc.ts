@@ -13,7 +13,10 @@ export function registerRpc<TInput, TOutput>(
   onNet(eventName, (responseEvent: string, payload: TInput) => {
     const playerSource = global.source;
 
-    Promise.resolve(handler(playerSource, payload))
+    // Run inside the promise chain so synchronous throws still answer the
+    // client instead of leaving it waiting for the RPC timeout.
+    Promise.resolve()
+      .then(() => handler(playerSource, payload))
       .then((data) => {
         emitNet(responseEvent, playerSource, {
           success: true,

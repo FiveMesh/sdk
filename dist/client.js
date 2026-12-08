@@ -44,18 +44,26 @@
     const failure = {
       success: false,
       error: {
-        code: typeof apiError.code === "string" ? apiError.code : "SDK_EXPORT_FAILED",
+        code: typeof apiError?.code === "string" ? apiError.code : "SDK_EXPORT_FAILED",
         message: getErrorMessage(error)
       }
     };
-    if (typeof apiError.requestId === "string") {
+    if (typeof apiError?.requestId === "string") {
       failure.requestId = apiError.requestId;
     }
-    if (apiError.details !== void 0) {
+    if (apiError?.details !== void 0) {
       failure.error.details = apiError.details;
-    } else if (typeof apiError.status === "number") {
+    } else if (typeof apiError?.status === "number") {
       failure.error.details = { status: apiError.status };
     }
+    return failure;
+  }
+  function reportExportFailure(name, error) {
+    const failure = toExportFailure(error);
+    const request = failure.requestId ? ` requestId=${failure.requestId}` : "";
+    console.error(
+      `[FiveMesh SDK] Export "${name}" failed: ${failure.error?.message} (code=${failure.error?.code}${request})`
+    );
     return failure;
   }
   function wrapExport(name, handler) {
@@ -63,16 +71,7 @@
       try {
         return await handler(...args);
       } catch (error) {
-        const failure = toExportFailure(error);
-        const context = [
-          `code=${failure.error?.code}`,
-          failure.requestId ? `requestId=${failure.requestId}` : null,
-          failure.error?.details !== void 0 ? `details=${JSON.stringify(failure.error.details)}` : null
-        ].filter(Boolean).join(" ");
-        console.error(
-          `[FiveMesh SDK] Export "${name}" failed: ${failure.error?.message} (${context})`
-        );
-        return failure;
+        return reportExportFailure(name, error);
       }
     };
   }
