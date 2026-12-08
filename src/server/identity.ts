@@ -70,7 +70,13 @@ export async function logApiKeyIdentity(): Promise<void> {
   const organization = identity.organization.name
     ? `${identity.organization.name} (${identity.organization.id})`
     : identity.organization.id;
-  const configuredServerId = getLogsServerId();
+  let configuredServerId: string | null;
+  try {
+    configuredServerId = getLogsServerId();
+  } catch {
+    console.warn("[FiveMesh SDK] The configured Cloud Logs server ID is invalid.");
+    return;
+  }
 
   if (!identity.server) {
     if (configuredServerId) {

@@ -136,6 +136,8 @@ export type RpcResponse<T> =
     };
 
 export type LogsLevel = "debug" | "info" | "warn" | "error" | "fatal";
+export type LogsMode = "disabled" | "local" | "cloud" | "hybrid";
+export type LogsSource = "local" | "cloud" | "hybrid";
 
 export type LogsIdentifierFilter = {
   owner: "player" | "target";
@@ -150,26 +152,36 @@ export type QueryLogsOptions = {
   from?: string;
   /** RFC 3339 end time. Defaults to now. */
   to?: string;
-  /** Used only when `from` is omitted. Defaults to 360 (six hours). */
+  /** Used only when `from` is omitted. Defaults to six hours for Cloud. */
   lookbackMinutes?: number;
   level?: LogsLevel;
   eventType?: string;
   resource?: string;
   message?: string;
   playerId?: string | number;
+  /** Exact target filter for local queries. playerId alone matches either role. */
+  targetPlayerId?: string | number;
   identifier?: LogsIdentifierFilter;
   cursor?: string;
   limit?: number;
   keyProfile?: string;
+  source?: LogsSource;
+  /** Omit structured data and identifiers from local copies, including in Hybrid. */
+  projection?: "full" | "summary";
+  /** Optional query cancellation token, scoped to the calling server resource. */
+  requestToken?: string;
 };
 
 export type LogsEvent = {
   event_id: string;
-  server_id: string;
+  server_id: string | null;
   level: LogsLevel;
   event_type: string;
   occurred_at: string;
-  ingested_at: string;
+  ingested_at: string | null;
+  received_at?: string;
+  /** Backend that supplied this Hybrid result. */
+  origin?: "local" | "cloud";
   player_id: string | null;
   target_player_id: string | null;
   player_identifiers: Record<string, string> | null;
@@ -191,4 +203,80 @@ export type QueryLogsResponse = ApiEnvelope & {
     from: string;
     to: string;
   };
+  source?: LogsSource;
+  local?: LocalLogsQueryMetadata;
+  hybrid?: HybridLogsQueryMetadata;
+};
+
+export type HybridLogsQueryMetadata = {
+  version: 2;
+  cutoff: string;
+  pageCursor: string;
+  phase: "local" | "cloud";
+  historical: "outside_range" | "available" | "pending" | "observed" | "failed";
+  cloud?: { state: "observed"; range: { from: string; to: string }; retentionClipped: boolean }
+    | { state: "failed"; code: string };
+};
+
+export type LocalLogsQueryMetrics = {
+  elapsedMs: number;
+  cpuMs: number;
+  maxSliceMs: number;
+  scanned: number;
+  yields: number;
+};
+
+export type LocalLogsQueryMetadata = {
+  version: 1;
+  generation: string;
+  search: "complete" | "scan_limit" | "time_limit";
+  pageCursor: string;
+  coverage: Array<"before_startup" | "age_expired" | "capacity_evicted" | "admission_dropped" |
+    "before_persistence" | "persistent_retention" | "persistence_unavailable">;
+  persistence?: {
+    state: "observed" | "unavailable";
+    code?: string;
+    continuationBlocked?: true;
+    origins: { memory: number; sqlite: number; deduplicated: number };
+  };
+  initializedAt: string;
+  retentionCutoff: string;
+  metrics: LocalLogsQueryMetrics;
+};
+
+export type LocalLogsStatus = {
+  generation: string;
+  initializedAt: string;
+  retentionCutoff: string;
+  oldestOccurredAt: string | null;
+  newestOccurredAt: string | null;
+  eventCount: number;
+  serializedBytes: number;
+  maxEvents: number;
+  maxSerializedBytes: number;
+  maxAgeMinutes: number;
+  defaultQueryMinutes: number;
+  maxPageSize: number;
+  maxReaders: number;
+  maxScanEvents: number;
+  querySliceMs: number;
+  queryTimeoutMs: number;
+  activeReaders: number;
+  expirationPending: boolean;
+  evicted: { age: number; capacity: number };
+  dropped: { age: number; capacity: number; duplicates: number };
+  capacityLossThrough: string | null;
+  admissionLossThrough: string | null;
+  lastQuery: LocalLogsQueryMetrics | null;
+};
+
+export type LogsCapabilities = {
+  version: 1;
+  mode: LogsMode;
+  offline: boolean;
+  defaultSource: LogsSource | null;
+  sources: LogsSource[];
+  hybridRecentMinutes?: number;
+  local: LocalLogsStatus | null;
+  localHistory?: { asyncDetail: true; retentionMinutes: number };
 };

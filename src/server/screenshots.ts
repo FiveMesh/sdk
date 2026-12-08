@@ -1,4 +1,5 @@
 import { uploadImage } from "./api";
+import { assertNetworkEnabled, getApiKey } from "./config";
 import type {
   ScreenshotOptions,
   UploadObjectResponse,
@@ -32,6 +33,8 @@ export function takeServerImage(
   options: ScreenshotOptions = {},
   timeoutMs = 15000,
 ): Promise<UploadObjectResponse> {
+  assertNetworkEnabled();
+  getApiKey(options.keyProfile);
   const screenshot = ensureScreenshotBasic();
   const encoding = options.encoding ?? "webp";
   const quality = options.quality ?? 0.82;

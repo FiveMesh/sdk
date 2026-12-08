@@ -35,6 +35,7 @@ export type LogsTransportOptions = {
   batchSize: number;
   flushIntervalMs: number;
   sendBatch?: (batch: LogsBatch) => Promise<number>;
+  stopOnFailure?: boolean;
 };
 
 export class LogsTransportError extends Error {
@@ -69,6 +70,9 @@ export class LogsTransport {
   private readonly batchSize: number;
   private readonly flushIntervalMs: number;
   private readonly sendBatch: (batch: LogsBatch) => Promise<number>;
+  private readonly stopOnFailure: boolean;
+  private readonly totals = { acceptedEvents: 0, acceptedBatches: 0, failedBatches: 0,
+    droppedEvents: 0, lastHttpStatus: null as number | null };
   private flushPromise?: Promise<FlushLogsResponse>;
   private interval?: ReturnType<typeof setInterval>;
   private pending: LogsEvent[] = [];
@@ -80,9 +84,13 @@ export class LogsTransport {
     this.batchSize = options.batchSize;
     this.flushIntervalMs = options.flushIntervalMs;
     this.sendBatch = options.sendBatch ?? sendLogsBatch;
+    this.stopOnFailure = options.stopOnFailure ?? false;
   }
 
   enqueue(event: LogsEvent): number {
+    if (this.stopOnFailure && this.totals.failedBatches) {
+      throw new LogsTransportError({ code: "LOGS_VALIDATION_HALTED", message: "Cloud validation halted.", retryable: false });
+    }
     if (this.pendingEvents >= MAX_PENDING_EVENTS) {
       throw new Error(
         `FiveMesh Logs queue is full (${MAX_PENDING_EVENTS} events).`,
@@ -99,6 +107,10 @@ export class LogsTransport {
 
   get pendingEvents(): number {
     return this.pending.length + (this.retryBatch?.events.length ?? 0);
+  }
+
+  status() {
+    return { ...this.totals, pendingEvents: this.pendingEvents };
   }
 
   start(): void {
@@ -148,7 +160,18 @@ export class LogsTransport {
         this.retryBatch = undefined;
         acceptedEvents += accepted;
         batches += 1;
+        this.totals.acceptedEvents += accepted;
+        this.totals.acceptedBatches++;
+        this.totals.lastHttpStatus = 202;
       } catch (error) {
+        this.totals.failedBatches++;
+        this.totals.lastHttpStatus = error instanceof LogsTransportError ? error.status ?? null : null;
+        if (this.stopOnFailure) {
+          this.totals.droppedEvents += this.pendingEvents;
+          this.retryBatch = undefined;
+          this.pending = [];
+          throw error;
+        }
         if (
           error instanceof LogsTransportError &&
           error.retryable &&
@@ -159,6 +182,7 @@ export class LogsTransport {
           continue;
         }
         if (!(error instanceof LogsTransportError && error.retryable)) {
+          this.totals.droppedEvents += batch.events.length;
           this.retryBatch = undefined;
         }
         throw error;
@@ -190,20 +214,25 @@ export class LogsTransport {
   }
 }
 
-async function sendLogsBatch(batch: LogsBatch): Promise<number> {
-  const serverId = getLogsServerId();
+export async function sendLogsBatch(batch: LogsBatch, validation?: {
+  serverId: string; baseUrl: string; authorization: string;
+}): Promise<number> {
+  const serverId = validation?.serverId ?? getLogsServerId();
+  const baseUrl = validation?.baseUrl ?? getLogsBaseUrl();
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeoutMs = validation ? 10_000 : REQUEST_TIMEOUT_MS;
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
+  let payload: LogsIngestionResponse | null;
 
   try {
     response = await fetch(
-      resolveLogsIngestionUrl(serverId),
+      resolveLogsIngestionUrl(serverId, baseUrl),
       {
         method: "POST",
         headers: {
           accept: "application/json",
-          authorization: getLogsBearerToken(),
+          authorization: validation?.authorization ?? getLogsBearerToken(),
           "content-type": "application/json",
         },
         body: JSON.stringify({
@@ -211,14 +240,19 @@ async function sendLogsBatch(batch: LogsBatch): Promise<number> {
           events: batch.events,
         }),
         signal: controller.signal,
+        ...((validation || baseUrl.startsWith("http://127.0.0.1:")) && { redirect: "error" }),
       },
     );
+    if (!validation) clearTimeout(timeout);
+    payload = await response.json().catch(() => null) as LogsIngestionResponse | null;
+    controller.signal.throwIfAborted();
   } catch (error) {
     const timedOut = controller.signal.aborted;
     throw new LogsTransportError({
       code: timedOut ? "LOGS_REQUEST_TIMEOUT" : "LOGS_NETWORK_ERROR",
       message: timedOut
-        ? `FiveMesh Logs acknowledgement timed out after ${REQUEST_TIMEOUT_MS}ms; the batch will be reconciled automatically.`
+        ? `FiveMesh Logs acknowledgement timed out after ${timeoutMs}ms.` +
+          (validation ? "" : " The batch will be reconciled automatically.")
         : `FiveMesh Logs request failed: ${getErrorMessage(error)}`,
       retryable: true,
     });
@@ -227,9 +261,6 @@ async function sendLogsBatch(batch: LogsBatch): Promise<number> {
   }
 
   const requestId = response.headers.get("x-request-id") ?? undefined;
-  const payload = (await response
-    .json()
-    .catch(() => null)) as LogsIngestionResponse | null;
   if (
     response.status !== 202 ||
     !payload?.accepted ||

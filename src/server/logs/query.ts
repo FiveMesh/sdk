@@ -1,133 +1,105 @@
-import type {
-  QueryLogsOptions,
-  QueryLogsResponse,
-} from "../../shared/types";
-import {
-  getApiBaseUrl,
-  getLogsQueryBearerToken,
-  getLogsServerId,
-} from "../config";
-import { requestJson } from "../http";
+import { FiveMeshApiError } from "../../shared/errors";
+import type { QueryLogsOptions, QueryLogsResponse } from "../../shared/types";
+import { getLocalLogsServerId, getLocalLogsSettings, getLogsMode, getLogsServerId, getOfflineEnabled } from "../config";
+import { getLocalLogsStore } from "./logger";
+import { buildLogsQueryRequest } from "./query-request";
+import { getPersistenceHistoryAccess } from "./persistence";
+import { historyError, localHistoryEvent, type ReadHistory } from "./local-history";
+import { queryExplicitCloud } from "./cloud-query";
+import { queryHybrid } from "./hybrid-query";
+import { recordLogsDiagnostic } from "./diagnostics";
 
-const DEFAULT_LOOKBACK_MINUTES = 6 * 60;
-const MAX_LOOKBACK_MINUTES = 7 * 24 * 60;
+export { buildLogsQueryRequest } from "./query-request";
 
-export type LogsQueryRequestBody = {
-  serverId?: string;
-  from: string;
-  to: string;
-  level?: QueryLogsOptions["level"];
-  eventType?: string;
-  resource?: string;
-  message?: string;
-  playerId?: string;
-  identifier?: QueryLogsOptions["identifier"];
-  cursor?: string;
-  limit: number;
-};
+const activeQueries = new Map<string, AbortController>();
+const REQUEST_TOKEN = /^[A-Za-z0-9_-]{8,128}$/;
 
-export function buildLogsQueryRequest(
-  options: QueryLogsOptions,
-  context: { now: Date; serverId: string | null },
-): LogsQueryRequestBody {
-  // Server-scoped keys may omit the id; the API resolves it from the binding.
-  const requestedServerId = options.serverId ?? context.serverId ?? undefined;
-  const serverId = requestedServerId?.trim().toLowerCase();
-  if (serverId !== undefined && !/^[a-z0-9-]{3,64}$/.test(serverId)) {
-    throw new Error("A valid FiveMesh CFX server ID is required.");
+function tokenKey(token: string): string {
+  if (typeof token !== "string" || !REQUEST_TOKEN.test(token)) {
+    throw new FiveMeshApiError({
+      code: "LOGS_INVALID_QUERY", status: 400, message: "The Logs request token is invalid.",
+    });
   }
-
-  if (options.from && options.lookbackMinutes !== undefined) {
-    throw new Error("Use either from or lookbackMinutes, not both.");
-  }
-
-  const to = parseQueryDate(options.to, "to", context.now);
-  const lookbackMinutes =
-    options.lookbackMinutes ?? DEFAULT_LOOKBACK_MINUTES;
-  if (
-    !Number.isInteger(lookbackMinutes) ||
-    lookbackMinutes < 1 ||
-    lookbackMinutes > MAX_LOOKBACK_MINUTES
-  ) {
-    throw new Error(
-      `lookbackMinutes must be an integer between 1 and ${MAX_LOOKBACK_MINUTES}.`,
-    );
-  }
-  const from = options.from
-    ? parseQueryDate(options.from, "from")
-    : new Date(to.getTime() - lookbackMinutes * 60 * 1_000);
-  if (from > to) {
-    throw new Error("The FiveMesh Logs query time range is invalid.");
-  }
-  if (to.getTime() - from.getTime() > MAX_LOOKBACK_MINUTES * 60 * 1_000) {
-    throw new Error("FiveMesh Logs queries may span at most seven days.");
-  }
-
-  const limit = options.limit ?? 100;
-  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
-    throw new Error("limit must be an integer between 1 and 100.");
-  }
-
-  const request: LogsQueryRequestBody = {
-    from: from.toISOString(),
-    to: to.toISOString(),
-    limit,
-  };
-  if (serverId !== undefined) request.serverId = serverId;
-  const level = options.level ?? undefined;
-  const eventType = optionalString(options.eventType);
-  const resource = optionalString(options.resource);
-  const message = optionalString(options.message);
-  const playerId =
-    options.playerId == null
-      ? undefined
-      : optionalString(String(options.playerId));
-  const identifier = options.identifier ?? undefined;
-  const cursor = optionalString(options.cursor);
-
-  if (level) request.level = level;
-  if (eventType) request.eventType = eventType;
-  if (resource) request.resource = resource;
-  if (message) request.message = message;
-  if (playerId) request.playerId = playerId;
-  if (identifier) request.identifier = identifier;
-  if (cursor) request.cursor = cursor;
-  return request;
+  return `${GetInvokingResource() || GetCurrentResourceName()}:${token}`;
 }
 
-export function queryLogs(
-  options: QueryLogsOptions = {},
-): Promise<QueryLogsResponse> {
-  const { keyProfile } = options;
-  const body = buildLogsQueryRequest(options, {
-    now: new Date(),
-    serverId: getLogsServerId(),
-  });
-
-  return requestJson<QueryLogsResponse>(getApiBaseUrl(), "/logs/query", {
-    method: "POST",
-    body: JSON.stringify(body),
-    headers: { "content-type": "application/json" },
-    authorization: getLogsQueryBearerToken(keyProfile),
-    timeoutMs: 30_000,
-  });
-}
-
-function parseQueryDate(
-  value: string | undefined,
-  label: string,
-  fallback?: Date,
-): Date {
-  const date = value ? new Date(value) : fallback;
-  if (!date || Number.isNaN(date.getTime())) {
-    throw new Error(`${label} must be a valid RFC 3339 timestamp.`);
+export function cancelLocalLogsQuery(token: string): boolean {
+  const running = activeQueries.get(tokenKey(token));
+  if (running && !running.signal.aborted) {
+    running.abort(historyError("LOGS_QUERY_CANCELLED", "The Logs search was cancelled."));
+    recordLogsDiagnostic("sdk.queryCancelled", 1);
   }
-  return date;
+  return running !== undefined;
 }
 
-function optionalString(
-  value: string | null | undefined,
-): string | undefined {
-  const normalized = value?.trim();
-  return normalized || undefined;
+export async function queryLogs(options: QueryLogsOptions = {}): Promise<QueryLogsResponse> {
+  const mode = getLogsMode();
+  const source = options.source ?? mode;
+  if (mode === "disabled" || (source !== "local" && source !== "cloud" && source !== "hybrid") ||
+      (mode !== "hybrid" && source !== mode) || (source !== "local" && getOfflineEnabled())) {
+    throw new FiveMeshApiError({
+      code: "LOGS_SOURCE_UNAVAILABLE", status: 503,
+      message: "The requested Logs source is unavailable in the configured Logs mode.",
+    });
+  }
+
+  const controller = new AbortController();
+  const key = options.requestToken == null ? undefined : tokenKey(options.requestToken);
+  if (key !== undefined) {
+    if (activeQueries.has(key) || activeQueries.size >= getLocalLogsSettings().maxReaders) {
+      throw new FiveMeshApiError({
+        code: "LOGS_QUERY_BUSY", status: 429, message: "Too many active Logs requests.",
+      });
+    }
+    activeQueries.set(key, controller);
+  }
+  try {
+    if (source === "cloud") return await readCloud(options, controller.signal);
+    const control = { get cancelled() { return controller.signal.aborted; } };
+    const readLocal = (query: QueryLogsOptions) => {
+      const persistence = getPersistenceHistoryAccess();
+      const forbidden: ReadHistory = async () => ({ success: false, code: "FORBIDDEN" });
+      return getLocalLogsStore().query(query, control, persistence && (persistence.query ?? forbidden));
+    };
+    if (source === "hybrid") {
+      return await queryHybrid(options, readLocal, controller.signal, GetInvokingResource() || GetCurrentResourceName());
+    }
+    return await readLocal(options);
+  } finally {
+    if (key !== undefined) activeQueries.delete(key);
+  }
+}
+
+async function readCloud(options: QueryLogsOptions, signal: AbortSignal) {
+  if (options.targetPlayerId != null || options.projection != null) {
+    throw new FiveMeshApiError({
+      code: "LOGS_INVALID_QUERY", status: 400,
+      message: "Cloud Logs does not support exact target filtering or list projections.",
+    });
+  }
+  const body = buildLogsQueryRequest(options, { now: new Date(), serverId: getLogsServerId() });
+  return queryExplicitCloud(body, options.keyProfile, signal);
+}
+
+export function getLocalLogsEvent(eventId: string) {
+  return { success: true as const, source: "local" as const, event: getLocalLogsStore().detail(eventId) };
+}
+
+export async function getLocalLogsEventAsync(eventId: string) {
+  const storage = getPersistenceHistoryAccess()?.detail;
+  let memory;
+  try {
+    memory = getLocalLogsEvent(eventId);
+  } catch (error) {
+    if (!(error instanceof FiveMeshApiError) || error.code !== "LOGS_EVENT_UNAVAILABLE" || !storage) throw error;
+  }
+  if (!storage) return memory!;
+  const result = await storage(eventId);
+  if (result.success && result.event) {
+    return { success: true as const, source: "local" as const,
+      event: localHistoryEvent(result.event, getLocalLogsServerId()) };
+  }
+  if (memory) return memory;
+  if (!result.success) throw historyError("LOGS_HISTORY_UNAVAILABLE", "SQLite history is temporarily unavailable.", 503);
+  throw historyError("LOGS_EVENT_UNAVAILABLE", "The event is outside retained local history or was never stored.", 404);
 }

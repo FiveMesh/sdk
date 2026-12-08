@@ -10,6 +10,7 @@ import {
 } from "../src/server/config.ts";
 import { buildLogEvent } from "../src/server/logs/event.ts";
 import { formatPlayerIdentifiers } from "../src/server/logs/identifier-format.ts";
+import { createAutomaticWriter } from "../src/server/logs/logger.ts";
 import { versionAtLeast } from "../src/server/logs/ox-inventory.ts";
 import {
   LogsTransport,
@@ -20,6 +21,32 @@ import { buildLogsQueryRequest } from "../src/server/logs/query.ts";
 import { buildTxAdminLog } from "../src/server/logs/txadmin.ts";
 import { resolvePresignedUploadUrl } from "../src/server/api.ts";
 import { DEFAULT_REQUEST_TIMEOUT_MS } from "../src/server/http.ts";
+
+test("rate-limits console reports for skipped automatic logs", () => {
+  const reports: string[] = [];
+  let now = 0;
+  const write = createAutomaticWriter(
+    () => {
+      throw new Error("FiveMesh Logs queue is full (2000 events).");
+    },
+    (message) => reports.push(message),
+    () => now,
+  );
+  for (let index = 0; index < 50; index += 1) {
+    write("info", "Player joined", { eventType: "player.joined" });
+  }
+  assert.equal(reports.length, 1);
+  now = 30_000;
+  write("info", "Player joined", { eventType: "player.joined" });
+  assert.equal(reports.length, 2);
+  assert.match(reports[1]!, /49 more since the last report/);
+});
+
+test("maps txAdmin kicks to moderation logs", () => {
+  const log = buildTxAdminLog("playerKicked", { target: 3, author: "admin", reason: "afk" });
+  assert.equal(log?.options.eventType, "txadmin.player.kicked");
+  assert.equal(log?.options.resource, "txadmin");
+});
 
 test("uses a bounded default HTTP timeout", () => {
   assert.equal(DEFAULT_REQUEST_TIMEOUT_MS, 30_000);

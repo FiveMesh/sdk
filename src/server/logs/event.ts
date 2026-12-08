@@ -33,6 +33,15 @@ export function buildLogEvent(
   options: LogOptions,
   context: BuildLogEventContext,
 ): LogsEvent {
+  return buildValidatedLogEvent(level, message, options, context).event;
+}
+
+export function buildValidatedLogEvent(
+  level: LogLevel,
+  message: string,
+  options: LogOptions,
+  context: BuildLogEventContext,
+): { event: LogsEvent; serializedBytes: number; occurredAt: number } {
   if (!LOG_LEVELS.has(level)) {
     throw new Error("Log level must be debug, info, warn, error, or fatal.");
   }
@@ -44,13 +53,13 @@ export function buildLogEvent(
   }
 
   const eventId = options.eventId ?? context.eventId;
-  if (!EVENT_ID_PATTERN.test(eventId)) {
+  if (typeof eventId !== "string" || !EVENT_ID_PATTERN.test(eventId)) {
     throw new Error(
       "Log eventId must contain 8-64 letters, digits, colons, underscores, or hyphens.",
     );
   }
   const eventType = options.eventType ?? "log";
-  if (!EVENT_TYPE_PATTERN.test(eventType)) {
+  if (typeof eventType !== "string" || !EVENT_TYPE_PATTERN.test(eventType)) {
     throw new Error(
       "Log eventType must be lowercase and use letters, digits, dots, colons, underscores, or hyphens.",
     );
@@ -115,10 +124,11 @@ export function buildLogEvent(
   if (environment) event.environment = environment;
   if (data) event.data = data;
 
-  if (Buffer.byteLength(JSON.stringify(event), "utf8") > MAX_EVENT_BYTES) {
+  const serializedBytes = Buffer.byteLength(JSON.stringify(event), "utf8");
+  if (serializedBytes > MAX_EVENT_BYTES) {
     throw new Error("Log event exceeds the 16 KiB ingestion limit.");
   }
-  return event;
+  return { event, serializedBytes, occurredAt: occurredAt.getTime() };
 }
 
 function optionalPlayerId(
@@ -151,7 +161,7 @@ function mergeIdentifiers(
   explicit: PlayerIdentifiers | undefined,
   field: string,
 ): PlayerIdentifiers | undefined {
-  if (explicit !== undefined && !isPlainObject(explicit)) {
+  if (explicit != null && !isPlainObject(explicit)) {
     throw new Error(`Log ${field} must be an object.`);
   }
   const identifiers = {
@@ -187,11 +197,14 @@ function normalizeData(
   if (!isPlainObject(value)) {
     throw new Error("Log data must be an object.");
   }
+  let normalized: unknown;
   try {
-    return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
+    normalized = JSON.parse(JSON.stringify(value));
   } catch {
     throw new Error("Log data must be JSON serializable.");
   }
+  if (!isPlainObject(normalized)) throw new Error("Log data must serialize as an object.");
+  return normalized;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

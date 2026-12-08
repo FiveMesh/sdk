@@ -11,6 +11,8 @@ export type LogOptions = {
   occurredAt?: string;
   playerId?: string | number;
   playerIdentifiers?: PlayerIdentifiers;
+  /** Use only explicit actor and target identifiers supplied in this event. */
+  capturePlayerIdentifiers?: boolean;
   resource?: string;
   targetPlayerId?: string | number;
   targetPlayerIdentifiers?: PlayerIdentifiers;
@@ -38,6 +40,10 @@ export type QueueLogResponse = ApiEnvelope & {
   queued: true;
   eventId: string;
   pendingEvents: number;
+  destinations?: {
+    local?: { status: "stored" | "duplicate" | "expired" | "capacity" };
+    cloud?: { status: "queued" } | { status: "rejected"; code: string };
+  };
 };
 
 export type FlushLogsResponse = ApiEnvelope & {
