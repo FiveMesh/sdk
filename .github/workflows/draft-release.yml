@@ -74,6 +74,22 @@ jobs:
             tag="v${next_version}"
           fi
 
+          # A planned minor or major bump in package.json (for example
+          # 0.2.0-rc.1) wins over the automatic patch increment.
+          package_version="$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")"
+          tag="$(node -e '
+            const core = (value) => {
+              const match = value.replace(/^v/, "").match(/^(\d+)\.(\d+)\.(\d+)/);
+              if (!match) throw new Error(`Not a semantic version: ${value}`);
+              return match.slice(1, 4).map(Number);
+            };
+            const [tag, pkg] = process.argv.slice(1);
+            const a = core(tag);
+            const b = core(pkg);
+            const order = a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+            console.log(order >= 0 ? tag : `v${b.join(".")}`);
+          ' "${tag}" "${package_version}")"
+
           version="${tag#v}"
 
           {
@@ -152,6 +168,10 @@ jobs:
 
           cp fxmanifest.lua release/fivemesh-sdk/fxmanifest.lua
           cp LICENSE release/fivemesh-sdk/LICENSE
+          cp README.md release/fivemesh-sdk/README.md
+          cp PHASE3-QUERY-CONTRACT.md release/fivemesh-sdk/PHASE3-QUERY-CONTRACT.md
+          # config.json is never shipped, so an update keeps the server's settings.
+          cp config.example.json release/fivemesh-sdk/config.example.json
           cp -R dist release/fivemesh-sdk/dist
 
           (cd release && zip -r "../${asset_name}" fivemesh-sdk)
