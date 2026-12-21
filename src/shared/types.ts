@@ -101,10 +101,16 @@ export type PurgeObjectsResponse = ApiEnvelope & {
 export type PresignedUrlOptions = {
   expiresIn?: number;
   path?: string;
+  /** Pins the URL to this one object. Cannot be combined with randomizeName. */
+  filename?: string;
   maxFiles?: number;
   maxFileSize?: number;
   allowedMimeTypes?: string[];
   allowCustomMetadata?: boolean;
+  /** Stores each file under a random name, keeping its extension. */
+  randomizeName?: boolean;
+  /** Lets uploads replace an existing file. Without it they fail with CONFLICT. */
+  allowOverwrite?: boolean;
   keyProfile?: string;
 };
 
@@ -117,7 +123,14 @@ export type PresignedUrlResponse = ApiEnvelope & {
   maxFileSize: number;
   allowedMimeTypes: string[] | null;
   allowCustomMetadata: boolean;
+  allowOverwrite: boolean;
+  randomizeName: boolean;
   path: string | null;
+  /** Set only when the URL was created with a filename. */
+  filename: string | null;
+  key: string | null;
+  publicUrl: string | null;
+  publicUrlPrefix: string;
 };
 
 export type ScreenshotOptions = UploadOptions & {

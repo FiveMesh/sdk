@@ -232,6 +232,11 @@ end
 print(token.uploadUrl)
 ```
 
+An upload URL cannot replace an existing file by default; the upload fails with
+`CONFLICT`. Set `randomizeName = true` to store every upload under a new name,
+or `allowOverwrite = true` to update a file in place. Pass a `filename` to
+`uploadWithPresignedUrl`, because the SDK otherwise names every file `file`.
+
 ## Logs
 
 Logs run server-side. The SDK builds and validates each event before delivering
